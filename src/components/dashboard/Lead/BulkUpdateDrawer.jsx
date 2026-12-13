@@ -16,13 +16,41 @@ export default function BulkUpdateDrawer({
   const [loading, setLoading] = useState(false);
   const {
     status,
-    owner,
     fetchFilterOptions,
   } = UseFilterOptionsStore();
+  const [ownerOptions, setOwnerOptions] = useState([]);
 
   useEffect(() => {
       fetchFilterOptions();
   }, [fetchFilterOptions]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    xFetch({
+      method: 'GET',
+      path: '/services/invite/getBulkUpdateOwners',
+    })
+      .then((data) => {
+        if (!data || typeof data !== 'object') return;
+
+        const list = Object.entries(data)
+          .map(([id, name]) => ({
+            key: String(id),
+            value: String(id),
+            label: String(name),
+          }))
+          .sort((a, b) => a.label.localeCompare(b.label));
+
+        setOwnerOptions(list);
+      })
+      .catch((error) => {
+        console.error('Failed to load owners:', error);
+        toast.error('Could not load owners. Please try again.', {
+          position: 'top-center',
+        });
+      });
+  }, [open]);
 
   // Reset fields when drawer closes
   useEffect(() => {
@@ -148,7 +176,7 @@ export default function BulkUpdateDrawer({
                 onChange={(e) => setSelectedOwner(e.target.value)}
               >
                 <option value="">-- Select Owner --</option>
-                {owner.map((opt, index) => (
+                {ownerOptions.map((opt, index) => (
                     <option 
                       key={index} 
                       value={opt.key || opt.value}
