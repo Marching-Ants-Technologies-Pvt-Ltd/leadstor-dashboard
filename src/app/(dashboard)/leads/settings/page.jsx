@@ -32,6 +32,7 @@ const Calendly = dynamic(() => import('@/components/dashboard/Lead/Settings/Cale
 const GoogleDrive = dynamic(() => import('@/components/dashboard/Lead/Settings/GoogleDrive'), { ssr: false });
 const IVRSettings = dynamic(() => import('@/components/dashboard/Lead/Settings/IVRSettings'), { ssr: false });
 const Facebook = dynamic(() => import('@/components/dashboard/Lead/Settings/Facebook'), { ssr: false });
+const GoogleAds = dynamic(() => import('@/components/dashboard/Lead/Settings/GoogleAds'), { ssr: false });
 const PreferredCourses = dynamic(() => import('@/components/dashboard/Lead/Settings/PreferredCourses'), { ssr: false });
 const Loading = dynamic(() => import('@/components/dashboard/Lead/Settings/loading'), { ssr: false });
 const Category = dynamic(() => import('@/components/dashboard/Lead/Settings/Category'), { ssr: false });
@@ -87,6 +88,7 @@ export default function Settings() {
         collapsible: true,
         children: [
           { key: "facebook", label: "Facebook / Instagram" },
+          { key: "googleAds", label: "Google Ads" },
           { key: "justdial", label: "Justdial - Sulekha" },
           { key: "webSync", label: "WebSync" },
           { key: "IVR", label: "IVR" },
@@ -291,6 +293,9 @@ export default function Settings() {
 
       case "facebook":
         return <Facebook />;
+
+      case "googleAds":
+        return <GoogleAds />;
 
       case "IVR":
         return <IVRSettings />;
