@@ -30,12 +30,6 @@ const oauth = async ({
     }
 
     try {
-        console.log("LeadStor OAuth request:", {
-            email,
-            auth_provider,
-            otp_id: auth_provider === "WHATSAPP" ? otp_id : undefined,
-            mobile: auth_provider === "WHATSAPP" ? mobile : undefined
-        });
 
         const response = await fetch(`${service_url}/oauth`, {
             method: "POST",
@@ -56,11 +50,6 @@ const oauth = async ({
                 `LeadStor API returned invalid JSON. HTTP ${response.status}`
             );
         }
-
-        console.log("LeadStor OAuth response:", {
-            status: response.status,
-            result
-        });
 
         if (!response.ok) {
             throw new Error(
