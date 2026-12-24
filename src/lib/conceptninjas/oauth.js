@@ -1,3 +1,4 @@
+
 const oauth = async ({
     email,
     uuid = "",
@@ -5,41 +6,67 @@ const oauth = async ({
     first_name = "",
     last_name = "",
     image = "",
-    auth_provider = "NA"
+    auth_provider = "NA",
+    otp_id = "",
+    mobile = ""
 }) => {
+    const service_url =
+        `${process.env.NEXT_PUBLIC_LEADSTOR_REST}/services/leadstor`;
 
-    const service_url = `${process.env.NEXT_PUBLIC_LEADSTOR_REST}/services/leadstor`;
-
-    const myHeaders = new Headers();
-    myHeaders.append("Content-Type", "application/json");
-
-    const raw = JSON.stringify({
-        "uuid": uuid,
-        "email": email,
-        "fname": first_name,
-        "lname": last_name,
-        "auth_mode": auth_provider,
-        "password": password,
-        "image": image
-    });
-
-    const requestOptions = {
-        method: "POST",
-        headers: myHeaders,
-        body: raw,
-        redirect: "follow"
+    const payload = {
+        uuid,
+        email,
+        fname: first_name,
+        lname: last_name,
+        auth_mode: auth_provider,
+        password,
+        image
     };
 
-    const suffix = (auth_provider === 'EMAIL' && first_name.length > 3) ? 'signupWithEmail' : 'oauth';
+    // Include OTP verification details for WhatsApp login.
+    if (auth_provider === "WHATSAPP") {
+        payload.otp_id = otp_id;
+        payload.mobile = mobile;
+    }
 
     try {
-        const response = await fetch(`${service_url}/${suffix}`, requestOptions);
-        const result = await response.json();
-        // console.log({service_url, suffix, body: requestOptions, result, code: response.status});
+
+        const response = await fetch(`${service_url}/oauth`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(payload),
+            cache: "no-store"
+        });
+
+        const responseText = await response.text();
+
+        let result;
+        try {
+            result = JSON.parse(responseText);
+        } catch {
+            throw new Error(
+                `LeadStor API returned invalid JSON. HTTP ${response.status}`
+            );
+        }
+
+        if (!response.ok) {
+            throw new Error(
+                result.error || result.message ||
+                `Authentication failed (${response.status})`
+            );
+        }
+
         return result;
+
     } catch (error) {
-        return { error: error.message || 'An unknown error occurred' };
+        console.error("OAuth error:", error);
+        return {
+            error: error.message || "An unknown error occurred"
+        };
     }
-}
+};
+
 
 export default oauth;

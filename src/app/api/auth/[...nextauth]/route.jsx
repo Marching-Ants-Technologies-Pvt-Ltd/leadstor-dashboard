@@ -60,6 +60,112 @@ const handler = NextAuth({
 
                 return { ...response, auth_provider: 'Email' };
             }
+        }),
+        
+        CredentialsProvider({
+            id: 'whatsapp-otp',
+            name: 'WhatsApp OTP',
+
+            credentials: {
+                mobile: {
+                    label: 'Mobile Number',
+                    type: 'text'
+                },
+                otp_id: {
+                    label: 'OTP ID',
+                    type: 'text'
+                },
+                otp: {
+                    label: 'OTP',
+                    type: 'text'
+                }
+            },
+
+            async authorize(credentials) {
+                try {
+
+                    if (
+                        !credentials?.mobile ||
+                        !credentials?.otp_id ||
+                        !credentials?.otp
+                    ) {
+                        throw new Error('Invalid OTP details.');
+                    }
+
+                    // Step 1: Verify OTP.
+                    const response = await fetch(
+                        `${process.env.NEXT_PUBLIC_LEADSTOR_REST}/Whatsapp/WhatsAppLoginOtpVerifier.php`,
+                        {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify({
+                                mobile: credentials.mobile,
+                                otp_id: credentials.otp_id,
+                                otp: credentials.otp
+                            }),
+                            cache: 'no-store'
+                        }
+                    );
+
+                    const result = await response.json();
+
+                    if (
+                        !response.ok ||
+                        !result.status ||
+                        !result.user
+                    ) {
+                        throw new Error(
+                            result.message || 'OTP verification failed.'
+                        );
+                    }
+
+                    const email = result.user.email;
+
+                    if (!email) {
+                        throw new Error(
+                            'No registered email is mapped to this mobile number.'
+                        );
+                    }
+
+                    console.log("OTP verification successful:", {
+                        email: result.user.email,
+                        mobile: credentials.mobile,
+                        otp_id: credentials.otp_id
+                    });
+
+                    // Step 2: Authenticate using the existing LeadStor API.
+                    const authResponse = await oauth({
+                        email: result.user.email,
+                        auth_provider: "WHATSAPP",
+                        otp_id: credentials.otp_id,
+                        mobile: credentials.mobile
+                    });
+
+                    console.log("Final authentication response:", authResponse);
+
+                    if (!authResponse || authResponse.error || !authResponse.api_token) {
+                        throw new Error(
+                            authResponse?.error || "LeadStor token generation failed."
+                        );
+                    }
+
+                    return {
+                        ...authResponse,
+                        auth_provider: "WhatsApp OTP"
+                    };
+
+                } catch (error) {
+
+                    console.error(
+                        'WhatsApp OTP login failed:',
+                        error.message
+                    );
+
+                    throw new Error(error.message || 'OTP login failed.');
+                }
+            }
         })
     ],
     secret: process.env.JWT_SECRET,
@@ -92,7 +198,7 @@ const handler = NextAuth({
 
         async signIn({ user, account, credentials, profile }) {
 
-            if (account.provider === "credentials") {
+            if (account.provider === "credentials" || account.provider === "whatsapp-otp") {
                 return true;
             }
 

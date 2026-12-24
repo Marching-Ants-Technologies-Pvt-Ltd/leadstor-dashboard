@@ -71,6 +71,27 @@ export default function SignIn() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [capsLockOn, setCapsLockOn] = useState(false);
+    const [loginMethod, setLoginMethod] = useState('password');
+
+    const [otpMobile, setOtpMobile] = useState('');
+    const [otpId, setOtpId] = useState(null);
+    const [otpValue, setOtpValue] = useState('');
+
+    const [isSendingOtp, setIsSendingOtp] = useState(false);
+    const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
+    const [resendSeconds, setResendSeconds] = useState(0);
+    const AUTH_API_URL = process.env.NEXT_PUBLIC_LEADSTOR_REST;
+    const [otpExpiresIn, setOtpExpiresIn] = useState(0);
+
+    useEffect(() => {
+        if (otpExpiresIn <= 0) return;
+
+        const timer = setTimeout(() => {
+            setOtpExpiresIn(seconds => seconds - 1);
+        }, 1000);
+
+        return () => clearTimeout(timer);
+    }, [otpExpiresIn]);
 
     useEffect(() => {
         if (status === 'authenticated') {
@@ -82,6 +103,17 @@ export default function SignIn() {
         }
 
     }, [status, router]);
+
+    useEffect(() => {
+        if (resendSeconds <= 0) return;
+
+        const timer = setTimeout(() => {
+            setResendSeconds((seconds) => seconds - 1);
+        }, 1000);
+
+        return () => clearTimeout(timer);
+    }, [resendSeconds]);
+
 
     if (status === 'loading') {
         console.log('Checking session...');
@@ -125,6 +157,122 @@ export default function SignIn() {
 
     function handlePasswordKey(event) {
         setCapsLockOn(event.getModifierState && event.getModifierState('CapsLock'));
+    }
+
+    async function sendWhatsAppOtp() {
+        const mobile = otpMobile.replace(/[\s()-]/g, '');
+
+        // Validate Indian mobile number
+        const normalizedMobile = mobile.replace(/^\+91/, '').replace(/^91(?=[6-9]\d{9}$)/, '');
+
+        if (!/^[6-9]\d{9}$/.test(normalizedMobile)) {
+            toast.error('Please enter a valid 10-digit registered mobile number.');
+            return;
+        }
+
+        if (!AUTH_API_URL) {
+            toast.error('Authentication API URL is not configured.');
+            return;
+        }
+
+        setIsSendingOtp(true);
+
+        try {
+            const response = await fetch(
+                `${AUTH_API_URL}/Whatsapp/sendWhatsAppOTP.php`,
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        mobile: normalizedMobile
+                    })
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.status) {
+                throw new Error(result.message || 'Unable to send OTP.');
+            }
+
+            if (!result.otp_id) {
+                toast.info(result.message || 'Unable to process OTP request.');
+                return;
+            }
+
+            setOtpMobile(normalizedMobile);
+            setOtpId(result.otp_id);
+            setOtpValue('');
+            setResendSeconds(result.resend_after || 60);
+            setOtpExpiresIn(result.expires_in || 300);
+
+            toast.success('WhatsApp OTP sent successfully.');
+
+        } catch (error) {
+            toast.error(error?.message || 'Unable to send OTP.');
+        } finally {
+            setIsSendingOtp(false);
+        }
+    }
+
+    async function verifyWhatsAppOtp(event) {
+        event.preventDefault();
+
+        if (!otpId) {
+            toast.error('Please request a new OTP.');
+            return;
+        }
+
+        if (!/^[0-9]{6}$/.test(otpValue)) {
+            toast.error('Please enter a valid 6-digit OTP.');
+            return;
+        }
+
+        setIsVerifyingOtp(true);
+
+        try {
+            const signInData = await signIn('whatsapp-otp', {
+                mobile: otpMobile,
+                otp_id: String(otpId),
+                otp: otpValue,
+                redirect: false
+            });
+
+            if (signInData?.error) {
+                let message = 'OTP verification failed.';
+
+                try {
+                    const parsed = JSON.parse(signInData.error);
+                    message = parsed.error || parsed.message || message;
+                } catch {
+                    message = signInData.error || message;
+                }
+
+                toast.error(message);
+                return;
+            }
+
+            if (signInData?.ok) {
+                // Existing authenticated-session useEffect redirects to "/".
+                toast.success('Login successful.');
+            } else {
+                toast.error('Unable to sign in. Please try again.');
+            }
+
+        } catch (error) {
+            toast.error(error?.message || 'OTP verification failed.');
+        } finally {
+            setIsVerifyingOtp(false);
+        }
+    }
+
+    function resetOtpLogin() {
+        setOtpId(null);
+        setOtpValue('');
+        setResendSeconds(0);
+        setOtpExpiresIn(0);
     }
 
     async function handleSubmit(event) {
@@ -198,80 +346,261 @@ export default function SignIn() {
                         </header>
 
                         {/* Primary: email + password */}
-                        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-
-                            <div>
-                                <label htmlFor="Email" className="block text-sm font-medium text-gray-700">Email</label>
-                                <input
-                                    type="email"
-                                    id="Email"
-                                    name="email"
-                                    autoComplete="email"
-                                    autoFocus
-                                    placeholder="you@company.com"
-                                    disabled={isSubmitting}
-                                    className={FIELD_CLASSES}
-                                />
-                            </div>
-
-                            <div>
-                                <div className="flex items-center justify-between">
-                                    <label htmlFor="Password" className="block text-sm font-medium text-gray-700">Password</label>
-                                    <button
-                                        type="button"
-                                        onClick={handleForgotPassword}
-                                        className="rounded text-sm font-semibold text-blue-600 hover:text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
-                                    >
-                                        Forgot password?
-                                    </button>
-                                </div>
-
-                                <div className="relative">
-                                    <input
-                                        type={showPassword ? 'text' : 'password'}
-                                        id="Password"
-                                        name="password"
-                                        autoComplete="current-password"
-                                        disabled={isSubmitting}
-                                        onKeyUp={handlePasswordKey}
-                                        onKeyDown={handlePasswordKey}
-                                        onBlur={() => setCapsLockOn(false)}
-                                        className={`${FIELD_CLASSES} pr-12`}
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowPassword((v) => !v)}
-                                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                                        aria-pressed={showPassword}
-                                        className="absolute inset-y-0 right-0 mt-1 flex items-center rounded-r-md px-3 text-gray-500 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40"
-                                    >
-                                        <EyeIcon off={showPassword} />
-                                    </button>
-                                </div>
-
-                                {capsLockOn && (
-                                    <p className="mt-1 text-xs text-amber-600" role="status">Caps Lock is on</p>
-                                )}
-                            </div>
-
-                            <label htmlFor="RememberDevice" className="flex cursor-pointer items-center gap-3">
-                                <input
-                                    type="checkbox"
-                                    id="RememberDevice"
-                                    name="remember"
-                                    className="size-5 rounded border-gray-300 text-blue-600 shadow-sm focus:ring-blue-600"
-                                />
-                                <span className="text-sm text-gray-700">Remember this device for 30 days</span>
-                            </label>
+                        
+                        {/* Login method selector */}
+                        <div className="mt-6 grid grid-cols-2 gap-2 rounded-lg bg-gray-100 p-1">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setLoginMethod('password');
+                                    resetOtpLogin();
+                                }}
+                                className={`rounded-md px-3 py-2.5 text-sm font-semibold transition ${
+                                    loginMethod === 'password'
+                                        ? 'bg-white text-blue-700 shadow-sm'
+                                        : 'text-gray-600 hover:text-gray-900'
+                                }`}
+                            >
+                                Email & Password
+                            </button>
 
                             <button
-                                type="submit"
-                                disabled={isSubmitting}
-                                className="flex w-full items-center justify-center gap-2 rounded-md bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 active:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-70"
+                                type="button"
+                                onClick={() => {
+                                    setLoginMethod('otp');
+                                    resetOtpLogin();
+                                }}
+                                className={`rounded-md px-3 py-2.5 text-sm font-semibold transition ${
+                                    loginMethod === 'otp'
+                                        ? 'bg-white text-blue-700 shadow-sm'
+                                        : 'text-gray-600 hover:text-gray-900'
+                                }`}
                             >
-                                {isSubmitting ? (<><Spinner /> Signing in...</>) : 'Sign in'}
+                                WhatsApp OTP
                             </button>
-                        </form>
+                        </div>
+
+                        {loginMethod === 'password' ? (
+
+                            /* Existing password login */
+                            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+
+                                <div>
+                                    <label htmlFor="Email" className="block text-sm font-medium text-gray-700">
+                                        Email
+                                    </label>
+
+                                    <input
+                                        type="email"
+                                        id="Email"
+                                        name="email"
+                                        autoComplete="email"
+                                        autoFocus
+                                        placeholder="you@company.com"
+                                        disabled={isSubmitting}
+                                        className={FIELD_CLASSES}
+                                    />
+                                </div>
+
+                                <div>
+                                    <div className="flex items-center justify-between">
+                                        <label htmlFor="Password" className="block text-sm font-medium text-gray-700">
+                                            Password
+                                        </label>
+
+                                        <button
+                                            type="button"
+                                            onClick={handleForgotPassword}
+                                            className="rounded text-sm font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+                                        >
+                                            Forgot password?
+                                        </button>
+                                    </div>
+
+                                    <div className="relative">
+                                        <input
+                                            type={showPassword ? 'text' : 'password'}
+                                            id="Password"
+                                            name="password"
+                                            autoComplete="current-password"
+                                            disabled={isSubmitting}
+                                            onKeyUp={handlePasswordKey}
+                                            onKeyDown={handlePasswordKey}
+                                            onBlur={() => setCapsLockOn(false)}
+                                            className={`${FIELD_CLASSES} pr-12`}
+                                        />
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowPassword((v) => !v)}
+                                            aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                            className="absolute inset-y-0 right-0 mt-1 flex items-center rounded-r-md px-3 text-gray-500 hover:text-gray-700"
+                                        >
+                                            <EyeIcon off={showPassword} />
+                                        </button>
+                                    </div>
+
+                                    {capsLockOn && (
+                                        <p className="mt-1 text-xs text-amber-600" role="status">
+                                            Caps Lock is on
+                                        </p>
+                                    )}
+                                </div>
+
+                                <label htmlFor="RememberDevice" className="flex cursor-pointer items-center gap-3">
+                                    <input
+                                        type="checkbox"
+                                        id="RememberDevice"
+                                        name="remember"
+                                        className="size-5 rounded border-gray-300 text-blue-600 shadow-sm focus:ring-blue-600"
+                                    />
+                                    <span className="text-sm text-gray-700">
+                                        Remember this device for 30 days
+                                    </span>
+                                </label>
+
+                                <button
+                                    type="submit"
+                                    disabled={isSubmitting}
+                                    className="flex w-full items-center justify-center gap-2 rounded-md bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
+                                >
+                                    {isSubmitting ? (
+                                        <><Spinner /> Signing in...</>
+                                    ) : 'Sign in'}
+                                </button>
+
+                            </form>
+
+                        ) : (
+
+                            /* WhatsApp OTP login */
+                            <div className="mt-6 space-y-4">
+                                <div>
+                                    <label
+                                        htmlFor="OtpMobile"
+                                        className="block text-sm font-medium text-gray-700"
+                                    >
+                                        Registered Mobile Number
+                                    </label>
+
+                                    <input
+                                        type="tel"
+                                        id="OtpMobile"
+                                        value={otpMobile}
+                                        onChange={(e) =>
+                                            setOtpMobile(
+                                                e.target.value.replace(/[^0-9+]/g, '').slice(0, 13)
+                                            )
+                                        }
+                                        placeholder="+91 9876543210"
+                                        autoComplete="tel"
+                                        disabled={isSendingOtp || isVerifyingOtp || !!otpId}
+                                        className={FIELD_CLASSES}
+                                    />
+
+                                    <p className="mt-1 text-xs text-gray-500">
+                                        We will send an OTP to this number through WhatsApp.
+                                    </p>
+                                </div>
+
+
+                                {!otpId ? (
+
+                                    <button
+                                        type="button"
+                                        onClick={sendWhatsAppOtp}
+                                        disabled={isSendingOtp}
+                                        className="flex w-full items-center justify-center gap-2 rounded-md bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
+                                    >
+                                        {isSendingOtp ? (
+                                            <><Spinner /> Sending OTP...</>
+                                        ) : 'Send WhatsApp OTP'}
+                                    </button>
+
+                                ) : (
+
+                                    <>
+                                        <div className="rounded-md border border-blue-100 bg-blue-50 p-3">
+                                            <p className="text-sm text-blue-800">
+                                                OTP sent to your registered mobile number.
+                                            </p>
+                                            <button
+                                                type="button"
+                                                onClick={resetOtpLogin}
+                                                className="mt-1 text-xs font-semibold text-blue-700 hover:underline"
+                                            >
+                                                Change mobile number
+                                            </button>
+                                        </div>
+
+                                        <form onSubmit={verifyWhatsAppOtp} className="space-y-4">
+
+                                            <div>
+                                                <label htmlFor="LoginOtp" className="block text-sm font-medium text-gray-700">
+                                                    Enter 6-digit OTP
+                                                </label>
+
+                                                <input
+                                                    type="text"
+                                                    id="LoginOtp"
+                                                    value={otpValue}
+                                                    onChange={(e) =>
+                                                        setOtpValue(e.target.value.replace(/\D/g, '').slice(0, 6))
+                                                    }
+                                                    inputMode="numeric"
+                                                    autoComplete="one-time-code"
+                                                    maxLength={6}
+                                                    placeholder="Enter OTP"
+                                                    disabled={isVerifyingOtp}
+                                                    className={`${FIELD_CLASSES} text-center text-xl tracking-[0.4em]`}
+                                                />
+                                            </div>
+                                            <p className="mt-2 text-xs text-gray-500">
+                                                {otpExpiresIn > 0
+                                                    ? `OTP expires in ${Math.floor(otpExpiresIn / 60)}:${String(otpExpiresIn % 60).padStart(2, '0')}`
+                                                    : 'OTP expired. Please request a new OTP.'}
+                                            </p>
+
+                                            <button
+                                                type="submit"
+                                                disabled={
+                                                    isVerifyingOtp ||
+                                                    otpValue.length !== 6  || otpExpiresIn <= 0
+                                                }
+                                                //|| otpExpiresIn <= 0
+                                                className="flex w-full items-center justify-center gap-2 rounded-md bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
+                                            >
+                                                {isVerifyingOtp ? (
+                                                    <><Spinner /> Verifying...</>
+                                                ) : 'Verify OTP & Sign in'}
+                                            </button>
+
+                                        </form>
+
+                                        <div className="text-center text-sm">
+                                            {resendSeconds > 0 ? (
+                                                <p className="text-gray-500">
+                                                    Resend OTP in {resendSeconds} seconds
+                                                </p>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={sendWhatsAppOtp}
+                                                    disabled={isSendingOtp}
+                                                    className="font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+                                                >
+                                                    {isSendingOtp ? 'Sending...' : 'Resend OTP'}
+                                                </button>
+                                            )}
+                                        </div>
+                                    </>
+
+                                )}
+
+                            </div>
+
+                        )}
+
 
                         {/* Secondary: social sign-in */}
                         <div className="mt-5 flex items-center gap-4">
