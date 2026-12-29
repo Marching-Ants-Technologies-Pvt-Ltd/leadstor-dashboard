@@ -125,10 +125,6 @@ export default function SignIn() {
         return <Loading />;
     }
 
-    function handleForgotPassword() {
-        toast.error("Unavailable to process!");
-    }
-
     //On show error message appeared on address bar and update url
     function showErrorFromAddressBar() {
         const params = new URLSearchParams(window.location.search);
@@ -408,13 +404,12 @@ export default function SignIn() {
                                             Password
                                         </label>
 
-                                        <button
-                                            type="button"
-                                            onClick={handleForgotPassword}
+                                        <Link
+                                            href="/forgot-password"
                                             className="rounded text-sm font-semibold text-blue-600 hover:text-blue-700 hover:underline"
                                         >
                                             Forgot password?
-                                        </button>
+                                        </Link>
                                     </div>
 
                                     <div className="relative">
