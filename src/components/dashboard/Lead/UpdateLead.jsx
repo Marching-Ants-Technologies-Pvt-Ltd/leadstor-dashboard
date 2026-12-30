@@ -7,6 +7,7 @@ import { Corporate, User, Test } from "@/utility/TinyDB";
 import DateInputPicker from "@/components/DateInputPicker/DateInputPicker";
 import Timeline from "@/components/dashboard/Lead/ViewTimeline";
 import AssociatedCenters from "./Settings/AssociatedCenters";
+import { isChannelPartner, isChannelPartnerField } from "@/lib/channelPartner";
 
 export default function UpdateLead({ selectedLead, onCancel, onSuccess }) {
   const [isInitializing, setIsInitializing] = useState(true);
@@ -27,6 +28,11 @@ export default function UpdateLead({ selectedLead, onCancel, onSuccess }) {
   const isCorporate800 = Corporate?.type === 800;
   const isCorporate658 = String(Corporate?._id ?? "") === "658";
   const courseLabel = isCorporate800 ? 'Country' : 'Course';
+
+  // DEC-302026-001: Channel Partner may only edit a restricted set of fields.
+  const channelPartner = isChannelPartner(User?.role);
+  const cpAllowedColumns = (cols) =>
+    channelPartner ? cols.filter((c) => isChannelPartnerField(c.dataField)) : cols;
 
   const FIELD_GROUPS = {
     leadDetails: ['mobile', 'altMobile','firstName', 'emailId', 'location'],
@@ -631,7 +637,7 @@ export default function UpdateLead({ selectedLead, onCancel, onSuccess }) {
                   <section className="crm-section">
                     <h3 className="crm-section-title">Lead Details</h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {getColumnsWithFallbacks()
+                      {cpAllowedColumns(getColumnsWithFallbacks())
                         .filter(c => FIELD_GROUPS.leadDetails.includes(c.dataField))
                         .map(renderFieldByColumn)}
                     </div>
@@ -642,13 +648,13 @@ export default function UpdateLead({ selectedLead, onCancel, onSuccess }) {
                     <h3 className="crm-section-title">Sales Update</h3>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {columns
+                      {cpAllowedColumns(columns)
                         .filter(c => FIELD_GROUPS.salesUpdate.includes(c.dataField))
                         .map(renderFieldByColumn)}
                     </div>
 
                     {/* FOLLOW UP DATE */}
-                    {showDatePicker && (
+                    {showDatePicker && !channelPartner && (
                       <div className="mt-4 max-w-sm">
                         <label className="label-crm">Follow-up Date</label>
                         <DateInputPicker
@@ -665,7 +671,7 @@ export default function UpdateLead({ selectedLead, onCancel, onSuccess }) {
                     )}
 
                     {/* AI NEXT STEP */}
-                    {aiNextStep && (
+                    {aiNextStep && !channelPartner && (
                       <div className="ai-card">
                         <span className="ai-icon">✨</span>
                         <div>
@@ -677,7 +683,7 @@ export default function UpdateLead({ selectedLead, onCancel, onSuccess }) {
 
                     {/* NOTES */}
                     <div className="mt-4">
-                      {columns
+                      {cpAllowedColumns(columns)
                         .filter(c => FIELD_GROUPS.notes.includes(c.dataField))
                         .map(renderFieldByColumn)}
                     </div>
@@ -687,18 +693,18 @@ export default function UpdateLead({ selectedLead, onCancel, onSuccess }) {
                   <section className="crm-section">
                     <h3 className="crm-section-title">Lead Context</h3>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      {columns
+                      {cpAllowedColumns(columns)
                         .filter(c => FIELD_GROUPS.context.includes(c.dataField))
                         .map(renderFieldByColumn)}
                     </div>
                   </section>
 
                   {/* ADDITIONAL DETAILS (AUTO-FETCHED) */}
-                  {getUngroupedColumns().length > 0 && (
+                  {cpAllowedColumns(getUngroupedColumns()).length > 0 && (
                     <section className="crm-section">
                       <h3 className="crm-section-title">Additional Details</h3>
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        {getUngroupedColumns().map(renderFieldByColumn)}
+                        {cpAllowedColumns(getUngroupedColumns()).map(renderFieldByColumn)}
                       </div>
                     </section>
                   )}

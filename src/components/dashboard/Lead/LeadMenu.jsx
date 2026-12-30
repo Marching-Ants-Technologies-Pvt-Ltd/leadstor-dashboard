@@ -68,6 +68,10 @@ export default function LeadsMenu({
   const canViewLeadSettings = userRoles.some(
     (role) => ['admin', 'administrator'].includes(String(role).trim().toLowerCase())
   );
+
+  // DEC-302026-001: Channel Partner gets a minimal toolbar only
+  // (Search, Add, Refresh). Everything else is hidden.
+  const isChannelPartner = userRoles.includes('Channel Partner');
     
   // Sync with parent status counts when they change
   useEffect(() => {
@@ -435,6 +439,7 @@ export default function LeadsMenu({
               )}
 
               {/* EXPORT */}
+              {!isChannelPartner && (
                 <div className="relative">
                   <button
                     className="action-chip leads-export-btn"
@@ -466,42 +471,45 @@ export default function LeadsMenu({
                     </div>
                   )}
                 </div>
+              )}
 
               {/* FILTER */}
-              <div className="relative">
-                <button
-                  className="action-chip leads-filter-btn"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setOpenMenu(openMenu === 'filter' ? null : 'filter');
-                  }}
-                >
-                  <i className="ri-filter-3-line text-indigo-600" />
-                  Filter
-                  <i className="ri-arrow-down-s-line text-xs opacity-60" />
-                </button>
+              {!isChannelPartner && (
+                <div className="relative">
+                  <button
+                    className="action-chip leads-filter-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOpenMenu(openMenu === 'filter' ? null : 'filter');
+                    }}
+                  >
+                    <i className="ri-filter-3-line text-indigo-600" />
+                    Filter
+                    <i className="ri-arrow-down-s-line text-xs opacity-60" />
+                  </button>
 
-                {openMenu === 'filter' && (
-                  <div className="dropdown-panel" onClick={e => e.stopPropagation()}>
-                    <button className="drop-item" onClick={handelFollowUpFilters}>
-                      <i className="ri-time-line text-orange-500" />
-                      Pending Follow-ups
-                    </button>
-                    <button className="drop-item" onClick={handelBookmarks}>
-                      <i className="ri-bookmark-line text-yellow-500" />
-                      Bookmarks
-                    </button>
-                    <div className="dropdown-divider" />
-                    <button className="drop-item" onClick={onOpenAdvanceFilter}>
-                      <i className="ri-equalizer-line text-purple-500" />
-                      Advanced
-                    </button>
-                  </div>
-                )}
-              </div>
+                  {openMenu === 'filter' && (
+                    <div className="dropdown-panel" onClick={e => e.stopPropagation()}>
+                      <button className="drop-item" onClick={handelFollowUpFilters}>
+                        <i className="ri-time-line text-orange-500" />
+                        Pending Follow-ups
+                      </button>
+                      <button className="drop-item" onClick={handelBookmarks}>
+                        <i className="ri-bookmark-line text-yellow-500" />
+                        Bookmarks
+                      </button>
+                      <div className="dropdown-divider" />
+                      <button className="drop-item" onClick={onOpenAdvanceFilter}>
+                        <i className="ri-equalizer-line text-purple-500" />
+                        Advanced
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* ACTIONS */}
-              {!userRoles.includes("Read Only Super User") && (
+              {!userRoles.includes("Read Only Super User") && !isChannelPartner && (
                 <div className="relative">
                   <button
                     className="action-chip"
@@ -572,7 +580,7 @@ export default function LeadsMenu({
       </div>
 
       {/* KPI BAR - CLICKABLE CARDS - Hidden for Counsellor role */}
-      
+      {!isChannelPartner && (
         <div className="flex gap-2 px-4 py-2 bg-[#f5f6f8] border-b">
           {[
             [statusCounts.overdue, 'Overdue', 'text-red-600', 'overdue', 'Click to view overdue leads'],
@@ -592,6 +600,7 @@ export default function LeadsMenu({
             </div>
           ))}
         </div>
+      )}
      
 
       {/* MODALS */}
