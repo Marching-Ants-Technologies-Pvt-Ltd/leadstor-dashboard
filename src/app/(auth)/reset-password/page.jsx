@@ -12,9 +12,9 @@ export default function ResetPassword() {
     const [done, setDone] = useState(false);
     const [error, setError] = useState('');
 
-    // Link format: /reset-password#token=abc
+    // Link format: /reset-password?token=abc
     useEffect(() => {
-        const value = new URLSearchParams(window.location.hash.slice(1)).get('token');
+        const value = new URLSearchParams(window.location.search).get('token');
         if (value) {
             setToken(value);
             window.history.replaceState({}, '', window.location.pathname);
