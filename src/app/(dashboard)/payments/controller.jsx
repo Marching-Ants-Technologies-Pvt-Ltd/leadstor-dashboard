@@ -411,7 +411,7 @@ export default function PaymentsSectionController() {
 
     const downloadPaymentReceipt = async (payload) => {
         try {
-            await xDownloadBlobTest(
+            await xDownloadBlob(
             `services/joinees/generateReceipt?${jsonToQueryParams(payload)}`
             );
 
