@@ -11,6 +11,7 @@ const FilterDrawer = ({ isOpen, onClose, onApplyFilters }) => {
   const [columns, setColumns] = useState([]);
   const [filterOptions, setFilterOptions] = useState({});
   const [rawOwners, setRawOwners] = useState({});
+  const [channelPartners, setChannelPartners] = useState([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -46,6 +47,22 @@ const FilterDrawer = ({ isOpen, onClose, onApplyFilters }) => {
     return hasAdminRole || hasSuperCounsellor || isManager;
   }, [User]);
 
+  // DEC-302026-001: "Created By" filter is available to Admin / Counsellor /
+  // Super Counsellor / Manager, but NEVER to a Channel Partner.
+  const shouldShowCreatedByFilter = useMemo(() => {
+    if (!User) return false;
+    if (userRoles.includes("Channel Partner")) return false;
+
+    const hasAdminRole = userRoles.some((role) =>
+      ["Admin", "Administrator"].includes(role)
+    );
+    const hasCounsellor = userRoles.includes("Counsellor");
+    const hasSuperCounsellor = userRoles.includes("Super Counsellor");
+    const isManager = User?.isManager === 1;
+
+    return hasAdminRole || hasCounsellor || hasSuperCounsellor || isManager;
+  }, [User]);
+
   // Get session data
   const sessionData = useMemo(() => {
     return { corporate: Corporate, user: User, test: Test };
@@ -54,6 +71,7 @@ const FilterDrawer = ({ isOpen, onClose, onApplyFilters }) => {
   // Initialize selected filters dynamically based on columns
   const [selectedFilters, setSelectedFilters] = useState({
     owner: [],
+    createdBy: [],
     courseMode: '',
     probability: [],
     associatedCenters: [],
@@ -69,6 +87,7 @@ const FilterDrawer = ({ isOpen, onClose, onApplyFilters }) => {
   const resetFilterForm = () => {
     const reset = {
       owner: [],
+      createdBy: [],
       courseMode: '',
       probability: [],
       enquiryDateFrom: '',
@@ -228,6 +247,28 @@ const FilterDrawer = ({ isOpen, onClose, onApplyFilters }) => {
     }
   };
 
+  // DEC-302026-001: Fetch Channel Partner users for the "Created By" filter.
+  const fetchChannelPartners = async () => {
+    if (!shouldShowCreatedByFilter) return;
+    try {
+      const response = await xFetch({
+        method: 'GET',
+        path: '/services/invite/getChannelPartners'
+      });
+      if (response && typeof response === 'object') {
+        const list = Object.entries(response).map(([key, value]) => ({
+          key: String(key),
+          value: String(key),
+          label: String(value)
+        }));
+        setChannelPartners(list);
+      }
+    } catch (e) {
+      console.error('Error fetching channel partners:', e);
+      setChannelPartners([]);
+    }
+  };
+
   const transformOptions = (options) => {
     if (!options) return [];
     let optionsArray;
@@ -321,6 +362,7 @@ const FilterDrawer = ({ isOpen, onClose, onApplyFilters }) => {
         if (isOpen) {
             fetchColumns();
             fetchFilterOptions();             // This will get raw owners
+            fetchChannelPartners();           // DEC-302026-001: Created By options
             setHydratedForOpen(false);
         }
     }, [isOpen]);
@@ -367,6 +409,13 @@ const FilterDrawer = ({ isOpen, onClose, onApplyFilters }) => {
     return renderMultiSelectField('owner', filterOptions.owner, 'owner');
   };
 
+  // DEC-302026-001: "Created By" multi-select (Channel Partner users).
+  const renderCreatedByFilter = () => {
+    if (!shouldShowCreatedByFilter) return null;
+    if (!channelPartners || channelPartners.length === 0) return null;
+    return renderMultiSelectField('createdBy', channelPartners, 'createdBy');
+  };
+
   const base64Decode = (value) => {
     try {
       if (typeof window === 'undefined') return value;
@@ -384,6 +433,7 @@ const FilterDrawer = ({ isOpen, onClose, onApplyFilters }) => {
 
     const hydrated = {
       owner: [],
+      createdBy: [],
       courseMode: '',
       probability: [],
       enquiryDateFrom: '',
@@ -407,6 +457,10 @@ const FilterDrawer = ({ isOpen, onClose, onApplyFilters }) => {
 
       if (query === 'owner') {
         hydrated.owner = String(filter?.value || '').split(',').filter(Boolean);
+        return;
+      }
+      if (query === 'createdBy') {
+        hydrated.createdBy = String(filter?.value || '').split(',').filter(Boolean);
         return;
       }
       if (query === 'courseModeFilter') {
@@ -642,6 +696,7 @@ const FilterDrawer = ({ isOpen, onClose, onApplyFilters }) => {
     const specialLabels = {
       courseMode: 'Course Mode',
       probability: 'Probability',
+      createdBy: 'Created By',
       enquiryDateFrom: 'Enquiry Date From',
       enquiryDateTo: 'Enquiry Date To',
       updatedDateFrom: 'Updated Date From',
@@ -715,6 +770,21 @@ const FilterDrawer = ({ isOpen, onClose, onApplyFilters }) => {
         })
         .join(', '),
         query: 'owner'
+      });
+    }
+
+    // DEC-302026-001: "Created By" filter (lead_added_by).
+    if (shouldShowCreatedByFilter && selectedFilters.createdBy?.length > 0) {
+      filters.push({
+        title: 'Created By',
+        value: selectedFilters.createdBy.join(','),
+        displayValue: selectedFilters.createdBy
+          .map(id => {
+            const opt = channelPartners.find(o => String(o.key) === String(id));
+            return opt?.label || id;
+          })
+          .join(', '),
+        query: 'createdBy'
       });
     }
 
@@ -798,6 +868,7 @@ const FilterDrawer = ({ isOpen, onClose, onApplyFilters }) => {
     }
     return (
       selectedFilters.owner?.length > 0 ||
+      selectedFilters.createdBy?.length > 0 ||
       selectedFilters.courseMode ||
       selectedFilters.associatedCenters?.length > 0 ||
       selectedFilters.probability.length > 0 ||
@@ -1056,6 +1127,9 @@ const FilterDrawer = ({ isOpen, onClose, onApplyFilters }) => {
 
                 {/* Owner Filter */}
                 {renderOwnerFilter()}
+
+                {/* Created By Filter (DEC-302026-001) */}
+                {renderCreatedByFilter()}
 
                 {/* Course Mode */}
                 {(filterOptions.courseMode || []).length > 0 && renderSingleSelectField('courseMode', filterOptions.courseMode)}

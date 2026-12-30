@@ -14,6 +14,7 @@ import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/ReactToastify.min.css";
 import { Corporate, Test, User } from "@/utility/TinyDB";
 import { set } from "zod";
+import { isChannelPartner, isChannelPartnerField } from "@/lib/channelPartner";
 
 // Anything outside normal keyboard characters (emoji, Hindi, é, ₹, curly quotes, etc.)
 const SPECIAL_CHAR_REGEX = /[^\x20-\x7E\t\r\n]/gu;
@@ -94,6 +95,11 @@ export default function AddLeadDynamic({ onClose, onRefreshTable }) {
             fieldType: "text",
           };
           filtered.splice(1, 0, lastNameField); // insert at 2nd position
+        }
+
+        // DEC-302026-001: Channel Partner may only add the permitted fields.
+        if (isChannelPartner(User?.role)) {
+          filtered = filtered.filter((f) => isChannelPartnerField(f.dataField));
         }
 
         setFields(filtered);
