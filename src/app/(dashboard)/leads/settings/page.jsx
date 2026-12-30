@@ -33,6 +33,7 @@ const GoogleDrive = dynamic(() => import('@/components/dashboard/Lead/Settings/G
 const IVRSettings = dynamic(() => import('@/components/dashboard/Lead/Settings/IVRSettings'), { ssr: false });
 const Facebook = dynamic(() => import('@/components/dashboard/Lead/Settings/Facebook'), { ssr: false });
 const GoogleAds = dynamic(() => import('@/components/dashboard/Lead/Settings/GoogleAds'), { ssr: false });
+const LinkedIn = dynamic(() => import('@/components/dashboard/Lead/Settings/LinkedIn'), { ssr: false });
 const PreferredCourses = dynamic(() => import('@/components/dashboard/Lead/Settings/PreferredCourses'), { ssr: false });
 const Loading = dynamic(() => import('@/components/dashboard/Lead/Settings/loading'), { ssr: false });
 const Category = dynamic(() => import('@/components/dashboard/Lead/Settings/Category'), { ssr: false });
@@ -55,6 +56,18 @@ export default function Settings() {
   const [openMenus, setOpenMenus] = useState({ leadSetup: true });
   const [openSubMenus, setOpenSubMenus] = useState({});
   const [showXtremeMenu, setShowXtremeMenu] = useState(null);
+
+  // Deep-link support: /leads/settings?menu=linkedin (used by the LinkedIn
+  // OAuth return redirect) opens the matching section directly.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const menu = params.get("menu");
+    if (menu) {
+      setActiveMenu(menu);
+      setOpenMenus((prev) => ({ ...prev, integrations: true }));
+    }
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -89,6 +102,7 @@ export default function Settings() {
         children: [
           { key: "facebook", label: "Facebook / Instagram" },
           { key: "googleAds", label: "Google Ads" },
+          { key: "linkedin", label: "LinkedIn" },
           { key: "justdial", label: "Justdial - Sulekha" },
           { key: "webSync", label: "WebSync" },
           { key: "IVR", label: "IVR" },
@@ -296,6 +310,9 @@ export default function Settings() {
 
       case "googleAds":
         return <GoogleAds />;
+
+      case "linkedin":
+        return <LinkedIn />;
 
       case "IVR":
         return <IVRSettings />;
